@@ -48,7 +48,7 @@ export const handler = async (event) => {
       failure: `${siteUrl}/?status=failure`,
       pending: `${siteUrl}/?status=pending`,
     },
-    auto_return: "approved",
+   // auto_return: "approved",
   };
 
   try {
