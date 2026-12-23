@@ -26,7 +26,8 @@ export const handler = async (event) => {
     return { statusCode: 400, headers, body: JSON.stringify({ error: "Invalid JSON body" }) };
   }
 
-  const siteUrl = (process.env.SITE_URL || "https://prueba-checkout.netlify.app").replace(/\/+$/, "");
+  const rawSiteUrl = String(process.env.SITE_URL || process.env.URL || "https://prueba-checkout.netlify.app").trim().replace(/\/+$/, "");
+const siteUrl = rawSiteUrl.startsWith("https://") ? rawSiteUrl : "https://prueba-checkout.netlify.app";
   const buyerName = String(payload.name || "").trim();
   const buyerEmail = String(payload.email || "").trim();
 
