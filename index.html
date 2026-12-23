@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Prueba Checkout</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #111; color: #f5f5f5; padding: 2rem; }
+    .card { max-width: 360px; border: 1px solid #333; border-radius: 12px; padding: 1.25rem; background: #1a1a1a; }
+    .btn { width: 100%; padding: 0.8rem; border: 0; border-radius: 8px; background: #009ee3; color: #fff; font-weight: 700; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; }
+    .backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.7); display: none; align-items: center; justify-content: center; padding: 1rem; }
+    .backdrop.open { display: flex; }
+    .modal { width: 100%; max-width: 400px; background: #1c1c1c; border: 1px solid #3a3a3a; border-radius: 12px; padding: 1.5rem; }
+    .field { display: flex; flex-direction: column; gap: 0.35rem; margin-bottom: 0.9rem; }
+    .field input { padding: 0.7rem; border-radius: 8px; border: 1px solid #444; background: #111; color: #fff; }
+    .meta { display: flex; justify-content: space-between; font-weight: 700; margin-bottom: 1rem; padding-bottom: 0.75rem; border-bottom: 1px solid #333; }
+    .note { font-size: 0.85rem; color: #bbb; margin-top: 0.75rem; }
+    .row { display: flex; gap: 0.5rem; margin-top: 0.5rem; }
+    .btn-ghost { background: transparent; border: 1px solid #555; color: #ddd; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h3>Pack PDF Prueba</h3>
+    <p>Entrega por mail tras confirmar el pago.</p>
+    <p><strong>$15.000 ARS</strong></p>
+    <button
+      class="btn"
+      data-open-checkout
+      data-product-id="pdf-prueba-01"
+      data-product-name="Pack PDF Prueba"
+      data-price="15000"
+    >
+      Comprar ahora
+    </button>
+  </div>
+
+  <div class="backdrop" id="checkoutBackdrop" aria-hidden="true">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <h3 id="modalTitle">Completá tus datos</h3>
+      <div class="meta">
+        <span id="checkoutProduct"></span>
+        <span id="checkoutPrice"></span>
+      </div>
+
+      <form id="checkoutForm">
+        <div class="field">
+          <label for="buyerName">Nombre</label>
+          <input id="buyerName" name="name" type="text" required placeholder="Ej: Lucía" />
+        </div>
+        <div class="field">
+          <label for="buyerEmail">Mail (donde llega el curso)</label>
+          <input id="buyerEmail" name="email" type="email" required placeholder="tu@correo.com" />
+        </div>
+        <button class="btn" type="submit" id="submitBtn">Ir a Mercado Pago</button>
+      </form>
+
+      <p class="note">
+        Al pagar, revisá tu bandeja o Spam en unos minutos. Si te equivocás de mail, escribí por WhatsApp con tu comprobante.
+      </p>
+      <div class="row">
+        <a class="btn btn-ghost" href="https://wa.me/5493456499358?text=Hola%2C%20necesito%20ayuda%20con%20mi%20compra%20del%20curso%2FPDF." target="_blank" rel="noopener">Soporte WhatsApp</a>
+        <button class="btn btn-ghost" type="button" id="closeModal">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const CHECKOUT_ENDPOINT = "/.netlify/functions/create-preference";
+    const USE_MOCK_SUBMIT = true; // Cambiá a false cuando tengas el endpoint desplegado
+
+    const backdrop = document.getElementById("checkoutBackdrop");
+    const closeBtn = document.getElementById("closeModal");
+    const form = document.getElementById("checkoutForm");
+    const submitBtn = document.getElementById("submitBtn");
+    let currentProduct = null;
+
+    document.querySelectorAll("[data-open-checkout]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        currentProduct = {
+          id: btn.dataset.productId,
+          name: btn.dataset.productName,
+          price: Number(btn.dataset.price),
+        };
+        document.getElementById("checkoutProduct").textContent = currentProduct.name;
+        document.getElementById("checkoutPrice").textContent =
+          "$" + currentProduct.price.toLocaleString("es-AR") + " ARS";
+        backdrop.classList.add("open");
+        backdrop.setAttribute("aria-hidden", "false");
+      });
+    });
+
+    function closeModal() {
+      backdrop.classList.remove("open");
+      backdrop.setAttribute("aria-hidden", "true");
+    }
+
+    closeBtn.addEventListener("click", closeModal);
+    backdrop.addEventListener("click", (e) => {
+      if (e.target === backdrop) closeModal();
+    });
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!currentProduct) return;
+
+      const payload = {
+        orderId: "ord_" + Date.now(),
+        productId: currentProduct.id,
+        name: form.name.value.trim(),
+        email: form.email.value.trim().toLowerCase(),
+      };
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = "Preparando pago...";
+
+      if (USE_MOCK_SUBMIT) {
+        console.log("Orden de prueba lista:", payload);
+        alert("Prueba OK: " + payload.orderId + " para " + payload.email);
+        submitBtn.disabled = false;
+        submitBtn.textContent = "Ir a Mercado Pago";
+        return;
+      }
+
+      try {
+        const res = await fetch(CHECKOUT_ENDPOINT, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+
+        const data = await res.json();
+        if (!res.ok || !data.init_point) {
+          throw new Error(data.error || "No se pudo iniciar el pago.");
+        }
+
+        window.location.href = data.init_point;
+      } catch (err) {
+        console.error(err);
+        alert("No pudimos abrir Mercado Pago. Probá de nuevo o escribí por WhatsApp.");
+        submitBtn.disabled = false;
+        submitBtn.textContent = "Ir a Mercado Pago";
+      }
+    });
+  </script>
+</body>
+</html>
